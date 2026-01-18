@@ -6,9 +6,12 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+
+from regression_utils import RegressionAdvisor
 
 try:
     import requests  # type: ignore
@@ -233,7 +236,14 @@ class SceneTemplateRenderer:
 
     @staticmethod
     def _build_scene_code(script: Dict[str, Any]) -> str:
-        lines: List[str] = ["from manim import *", "import numpy as np", "", "class AutoScene(Scene):", "    def construct(self):"]
+        lines: List[str] = [
+            "from manim import *",
+            "from manim.utils.color import ManimColor as Color",
+            "import numpy as np",
+            "",
+            "class AutoScene(Scene):",
+            "    def construct(self):",
+        ]
         lines.append("        self.camera.background_color = '#0b0f19'")
         lines.append("        title = Text('自动演示', font_size=68).to_edge(UP)")
         lines.append("        self.play(FadeIn(title))")
@@ -291,11 +301,12 @@ class SceneTemplateRenderer:
     @staticmethod
     def _build_function_plot_block(entry: Dict[str, Any], safe_text: str) -> List[str]:
         expression = entry.get("expression") or entry.get("formula") or entry.get("func") or "sin(x)"
-        expression = SceneTemplateRenderer._sanitize_expression(expression)
+        expression, extra_symbols = SceneTemplateRenderer._sanitize_expression(expression)
         x_range = SceneTemplateRenderer._coerce_range(entry.get("x_range"), [-6.5, 6.5, 1])
         y_range = SceneTemplateRenderer._coerce_range(entry.get("y_range"), [-1.2, 1.2, 0.5])
         color_expr = SceneTemplateRenderer._coerce_color(entry.get("color") or "#00b0ff")
         block: List[str] = []
+        block.extend(SceneTemplateRenderer._build_parameter_assignments(extra_symbols, entry))
         block.append(
             "        axes = Axes(x_range=[%s, %s, %s], y_range=[%s, %s, %s], x_length=10, y_length=5, axis_config={'include_tip': False})"
             % (
@@ -317,18 +328,41 @@ class SceneTemplateRenderer:
         return block
 
     @staticmethod
-    def _sanitize_expression(expr: str) -> str:
+    def _sanitize_expression(expr: str) -> Tuple[str, List[str]]:
         cleaned = (expr or "").strip()
         if not cleaned:
-            return "np.sin(x)"
+            return "np.sin(x)", []
         cleaned = cleaned.replace("^", "**")
         if not re.fullmatch(r"[0-9A-Za-z_+\-*/().\s]*", cleaned):
-            return "np.sin(x)"
+            return "np.sin(x)", []
+        tokens = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", cleaned)
+        reserved = {
+            "x",
+            "np",
+            "pi",
+            "e",
+        } | set(SceneTemplateRenderer.ALLOWED_FUNCTIONS)
         func_pattern = re.compile(r"(?<![.])\b(sin|cos|tan|exp|log|sqrt|abs)\b")
         cleaned = func_pattern.sub(lambda m: f"np.{m.group(1)}", cleaned)
         cleaned = re.sub(r"(?<![.])\bpi\b", "np.pi", cleaned)
         cleaned = re.sub(r"(?<![.])\be\b", "np.e", cleaned)
-        return cleaned or "np.sin(x)"
+        extras = sorted({token for token in tokens if token not in reserved})
+        return cleaned or "np.sin(x)", extras
+
+    @staticmethod
+    def _build_parameter_assignments(symbols: List[str], entry: Dict[str, Any]) -> List[str]:
+        if not symbols:
+            return []
+        params = entry.get("parameters") if isinstance(entry.get("parameters"), dict) else {}
+        lines: List[str] = []
+        for name in symbols:
+            raw = params.get(name, 1.0)
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                value = 1.0
+            lines.append(f"        {name} = {value}")
+        return lines
 
     @staticmethod
     def _coerce_range(value: Any, default: List[float]) -> List[float]:
@@ -516,24 +550,60 @@ class VideoPipeline:
         self.synthesizer = SpeechSynthesizer(config.tts_model)
         self.subtitle_generator = SubtitleGenerator(config.whisper_model)
         self.assembler = MediaAssembler(self.paths.final_video)
+        dataset_candidate = self.config.workspace / "data" / "regression_samples.json"
+        self.advisor = RegressionAdvisor(dataset_candidate)
 
-    def run(self, data_override: Optional[Dict[str, Any]] = None) -> Path:
-        data = data_override or self.ingestor.load()
-        logging.info("Data ingested: %s", data.get("title"))
-        script = self.orchestrator.generate_script(data)
-        logging.info("Script ready with %d scene(s)", len(script.get("scenes", [])))
-        scene_file = self.scene_renderer.write(script)
-        video_path = self.manim_renderer.render(scene_file)
-        audio_path = self.synthesizer.synthesize(script.get("narration", ""), self.paths.narration_wav)
-        subtitle_path = self.subtitle_generator.generate(audio_path, self.paths.subtitles)
-        final_video = self.assembler.assemble(
-            video_path=video_path,
-            narration_path=audio_path,
-            subtitles_path=subtitle_path,
-            music_path=self.config.music_track,
-        )
-        logging.info("Pipeline finished: %s", final_video)
-        return final_video
+    def run(self, data_override: Optional[Dict[str, Any]] = None, use_regression: bool = False) -> Path:
+        original_quality = self.config.manim_quality
+        start_time = time.time()
+        features: Optional[Dict[str, float]] = None
+        try:
+            data = data_override or self.ingestor.load()
+            logging.info("Data ingested: %s", data.get("title"))
+            script = self.orchestrator.generate_script(data)
+            logging.info("Script ready with %d scene(s)", len(script.get("scenes", [])))
+            features = RegressionAdvisor.build_features(script, data)
+            if use_regression:
+                self._maybe_apply_regression(script, data, features)
+            scene_file = self.scene_renderer.write(script)
+            video_path = self.manim_renderer.render(scene_file)
+            audio_path = self.synthesizer.synthesize(script.get("narration", ""), self.paths.narration_wav)
+            subtitle_path = self.subtitle_generator.generate(audio_path, self.paths.subtitles)
+            final_video = self.assembler.assemble(
+                video_path=video_path,
+                narration_path=audio_path,
+                subtitles_path=subtitle_path,
+                music_path=self.config.music_track,
+            )
+            self._record_regression_sample(features, start_time)
+            logging.info("Pipeline finished: %s", final_video)
+            return final_video
+        finally:
+            self.config.manim_quality = original_quality
+
+    def _maybe_apply_regression(self, script: Dict[str, Any], data: Dict[str, Any], features: Optional[Dict[str, float]] = None) -> None:
+        try:
+            scoped_features = features or RegressionAdvisor.build_features(script, data)
+            recommendation = self.advisor.recommend_adjustments(scoped_features)
+        except Exception as err:
+            logging.warning("Regression optimization skipped: %s", err)
+            return
+        estimate = recommendation.get("estimated_minutes")
+        quality = recommendation.get("manim_quality")
+        logging.info("Regression estimate %.2f min. %s", estimate or 0.0, recommendation.get("notes", ""))
+        if quality and quality != self.config.manim_quality:
+            logging.info("Adjusting Manim quality %s -> %s", self.config.manim_quality, quality)
+            self.config.manim_quality = quality
+
+    def _record_regression_sample(self, features: Optional[Dict[str, float]], start_time: float) -> None:
+        if not features:
+            return
+        duration_minutes = max(0.01, (time.time() - start_time) / 60)
+        try:
+            self.advisor.append_sample(features, duration_minutes)
+            logging.info("Regression sample logged (%.2f min)", duration_minutes)
+        except Exception as err:
+            logging.warning("Failed to log regression sample: %s", err)
 
 
 def configure_logging() -> None:
@@ -547,6 +617,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="End-to-end video automation pipeline")
     parser.add_argument("--data", help="Path to structured input (JSON)")
     parser.add_argument("--music", help="Optional background music track")
+    parser.add_argument("--use-regression", action="store_true", help="Enable regression-based parameter tuning")
     return parser.parse_args()
 
 
@@ -556,7 +627,7 @@ def main() -> None:
     config = PipelineConfig.from_env(args)
     pipeline = VideoPipeline(config)
     try:
-        result = pipeline.run()
+        result = pipeline.run(use_regression=args.use_regression)
         print(f"全自动视频生成完成：{result}")
     except subprocess.CalledProcessError as err:
         raise PipelineError(f"External command failed: {err}") from err

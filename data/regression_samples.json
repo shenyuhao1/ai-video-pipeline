@@ -1,0 +1,72 @@
+[
+  {
+    "features": {
+      "scene_count": 12.0,
+      "avg_text_len": 38.916666666666664,
+      "function_ratio": 0.0,
+      "narration_chars": 63.0
+    },
+    "minutes": 1.5183526555697122,
+    "timestamp": 1768768911.6988451
+  },
+  {
+    "features": {
+      "scene_count": 10.0,
+      "avg_text_len": 41.8,
+      "function_ratio": 0.0,
+      "narration_chars": 111.0
+    },
+    "minutes": 1.2172200123469035,
+    "timestamp": 1768769328.7798147
+  },
+  {
+    "features": {
+      "scene_count": 17.0,
+      "avg_text_len": 24.625,
+      "function_ratio": 0.058823529411764705,
+      "narration_chars": 301.0
+    },
+    "minutes": 1.0016210277875264,
+    "timestamp": 1768769878.2848763
+  },
+  {
+    "features": {
+      "scene_count": 18.0,
+      "avg_text_len": 30.235294117647058,
+      "function_ratio": 0.05555555555555555,
+      "narration_chars": 117.0
+    },
+    "minutes": 0.8023095011711121,
+    "timestamp": 1768770000.4097393
+  },
+  {
+    "features": {
+      "scene_count": 11.0,
+      "avg_text_len": 16.77777777777778,
+      "function_ratio": 0.18181818181818182,
+      "narration_chars": 122.0
+    },
+    "minutes": 0.5775996843973795,
+    "timestamp": 1768770855.2769213
+  },
+  {
+    "features": {
+      "scene_count": 12.0,
+      "avg_text_len": 33.916666666666664,
+      "function_ratio": 0.0,
+      "narration_chars": 115.0
+    },
+    "minutes": 0.5119218826293945,
+    "timestamp": 1768771111.7316098
+  },
+  {
+    "features": {
+      "scene_count": 8.0,
+      "avg_text_len": 27.666666666666668,
+      "function_ratio": 0.25,
+      "narration_chars": 76.0
+    },
+    "minutes": 1.1331955472628275,
+    "timestamp": 1768771720.2305968
+  }
+]

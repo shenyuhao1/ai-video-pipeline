@@ -5,6 +5,9 @@ import shutil
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+from pathlib import Path
+from datetime import datetime
+import json
 from typing import Any, Dict, Optional
 
 from pipeline import PipelineConfig, PipelineError, VideoPipeline
@@ -35,6 +38,7 @@ class PipelineGUI:
         self.api_key_var = tk.StringVar(value=os.getenv("DIFY_API_KEY", "app-rZfkSyMKG5RElOFXu2HO4YtB"))
         self.workflow_var = tk.StringVar(value=os.getenv("DIFY_WORKFLOW_ID", "f7d9886a-4dd3-4afa-8ab1-41fa5194ab5e"))
         self.input_field_var = tk.StringVar(value=os.getenv("DIFY_INPUT_FIELD", "ceshi"))
+        self.use_regression_var = tk.BooleanVar(value=False)
 
         self._build_form()
         self._install_logging_bridge()
@@ -72,24 +76,30 @@ class PipelineGUI:
         ttk.Label(main, text="Input 字段名：").grid(row=7, column=0, sticky=tk.W)
         ttk.Entry(main, textvariable=self.input_field_var).grid(row=7, column=1, columnspan=3, sticky=tk.EW, pady=4)
 
+        ttk.Checkbutton(main, text="启用线性回归优化", variable=self.use_regression_var).grid(
+            row=8, column=0, columnspan=4, sticky=tk.W, pady=(4, 0)
+        )
+
         buttons = ttk.Frame(main)
-        buttons.grid(row=8, column=0, columnspan=4, sticky=tk.EW, pady=12)
+        buttons.grid(row=9, column=0, columnspan=4, sticky=tk.EW, pady=12)
         self.run_button = ttk.Button(buttons, text="运行流水线", command=self._start_pipeline)
         self.run_button.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.clean_button = ttk.Button(buttons, text="清理缓存", command=self._start_cleanup)
         self.clean_button.pack(side=tk.LEFT, padx=8)
+        self.view_samples_button = ttk.Button(buttons, text="查看特征日志", command=self._show_regression_samples)
+        self.view_samples_button.pack(side=tk.LEFT)
 
-        ttk.Label(main, text="日志输出：").grid(row=9, column=0, sticky=tk.W)
+        ttk.Label(main, text="日志输出：").grid(row=10, column=0, sticky=tk.W)
         self.log_text = tk.Text(main, height=12, state=tk.DISABLED, wrap=tk.WORD)
-        self.log_text.grid(row=10, column=0, columnspan=4, sticky=tk.NSEW)
+        self.log_text.grid(row=11, column=0, columnspan=4, sticky=tk.NSEW)
 
         scrollbar = ttk.Scrollbar(main, command=self.log_text.yview)
-        scrollbar.grid(row=10, column=4, sticky=tk.NS)
+        scrollbar.grid(row=11, column=4, sticky=tk.NS)
         self.log_text.configure(yscrollcommand=scrollbar.set)
 
         for col in range(4):
             main.columnconfigure(col, weight=1)
-        main.rowconfigure(10, weight=1)
+        main.rowconfigure(11, weight=1)
 
     def _select_music(self) -> None:
         path = filedialog.askopenfilename(title="选择音乐文件", filetypes=(("音频文件", "*.mp3 *.wav"), ("所有文件", "*.*")))
@@ -145,7 +155,11 @@ class PipelineGUI:
             if not config.dify_api_key or not config.dify_workflow_id:
                 raise PipelineError("缺少 Dify API Key 或 Workflow ID，无法调用工作流。")
             pipeline = VideoPipeline(config)
-            result = pipeline.run(data_override=payload)
+            if self.use_regression_var.get():
+                self._append_log("线性回归优化：已启用。")
+            else:
+                self._append_log("线性回归优化：未启用。")
+            result = pipeline.run(data_override=payload, use_regression=self.use_regression_var.get())
             self._append_log(f"完成：{result}")
             self._show_message("info", "成功", f"视频已生成：\n{result}")
         except PipelineError as err:
@@ -224,6 +238,58 @@ class PipelineGUI:
                 messagebox.showerror(title, text)
 
         self.root.after(0, _call)
+
+    def _show_regression_samples(self) -> None:
+        try:
+            path = Path(__file__).resolve().parent / "data" / "regression_samples.json"
+            if not path.exists():
+                messagebox.showinfo("特征日志", "暂无样本数据。")
+                return
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(payload, list) or not payload:
+                messagebox.showinfo("特征日志", "暂无样本数据。")
+                return
+            win = tk.Toplevel(self.root)
+            win.title("特征日志查看")
+            win.geometry("760x420")
+            container = ttk.Frame(win, padding=8)
+            container.pack(fill=tk.BOTH, expand=True)
+
+            summary = ttk.Label(container, text=f"总样本数：{len(payload)}（显示最近最多50条）")
+            summary.pack(anchor=tk.W, pady=(0, 8))
+
+            columns = ("时间", "场景数", "平均文本长", "函数比例", "旁白字数", "耗时(分钟)")
+            tree = ttk.Treeview(container, columns=columns, show="headings", height=15)
+            for col in columns:
+                tree.heading(col, text=col)
+            tree.column("时间", width=160, anchor=tk.CENTER)
+            tree.column("场景数", width=80, anchor=tk.CENTER)
+            tree.column("平均文本长", width=100, anchor=tk.CENTER)
+            tree.column("函数比例", width=90, anchor=tk.CENTER)
+            tree.column("旁白字数", width=90, anchor=tk.CENTER)
+            tree.column("耗时(分钟)", width=100, anchor=tk.CENTER)
+
+            vs = ttk.Scrollbar(container, orient=tk.VERTICAL, command=tree.yview)
+            tree.configure(yscrollcommand=vs.set)
+            tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            vs.pack(side=tk.RIGHT, fill=tk.Y)
+
+            recent = payload[-50:]
+            for item in recent:
+                ts = item.get("timestamp")
+                dt = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if isinstance(ts, (int, float)) else "" 
+                feats = item.get("features") or {}
+                row = (
+                    dt,
+                    f"{feats.get('scene_count', 0):.0f}",
+                    f"{feats.get('avg_text_len', 0):.2f}",
+                    f"{feats.get('function_ratio', 0):.3f}",
+                    f"{feats.get('narration_chars', 0):.0f}",
+                    f"{float(item.get('minutes', 0)):.2f}",
+                )
+                tree.insert("", tk.END, values=row)
+        except Exception as err:
+            messagebox.showerror("特征日志", f"读取失败：{err}")
 
 
 def main() -> None:
