@@ -35,9 +35,9 @@ class PipelineGUI:
         self.title_var = tk.StringVar()
         self.user_var = tk.StringVar()
         self.music_var = tk.StringVar()
-        self.api_key_var = tk.StringVar(value=os.getenv("DIFY_API_KEY", "app-rZfkSyMKG5RElOFXu2HO4YtB"))
-        self.workflow_var = tk.StringVar(value=os.getenv("DIFY_WORKFLOW_ID", "f7d9886a-4dd3-4afa-8ab1-41fa5194ab5e"))
-        self.input_field_var = tk.StringVar(value=os.getenv("DIFY_INPUT_FIELD", "ceshi"))
+        self.api_key_var = tk.StringVar(value=os.getenv("DIFY_API_KEY", ""))
+        self.workflow_var = tk.StringVar(value=os.getenv("DIFY_WORKFLOW_ID", ""))
+        self.input_field_var = tk.StringVar(value=os.getenv("DIFY_INPUT_FIELD", "prompt"))
         self.use_regression_var = tk.BooleanVar(value=False)
 
         self._build_form()

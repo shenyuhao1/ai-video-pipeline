@@ -1,7 +1,8 @@
-$env:DIFY_API_KEY = "app-rZfkSyMKG5RElOFXu2HO4YtB"
-$env:DIFY_API_URL = "https://api.dify.ai/v1"
-$env:DIFY_WORKFLOW_ID = "2b6657df-5795-48d8-bb7a-1eb8d49c80a3"
-$env:DIFY_INPUT_FIELD = "ceshi"
-$env:DIFY_USER_ID = "pipeline-runner"
+# 请在运行前设置以下环境变量，或在本机创建 .env 文件并手动 source
+# 不要把真实 Key 写在此文件中
+if (-not $env:DIFY_API_KEY) {
+    Write-Error "请先设置环境变量 DIFY_API_KEY"
+    exit 1
+}
 
-& "${PSScriptRoot}\venv311\Scripts\python.exe" "${PSScriptRoot}\pipeline.py"
+& "${PSScriptRoot}\venv311\Scripts\python.exe" "${PSScriptRoot}\pipeline.py" $args

@@ -36,8 +36,8 @@ from pipeline import (  # noqa: E402
     SubtitleGenerator,
 )
 
-AI_DIRECT_API_URL = "https://api.qingyuntop.top"
-AI_DIRECT_API_KEY = "sk-ROjppeB3ALIwToLfm7v30KTwAUBdBDEsKzeztK8AOI8F63Xr"
+AI_DIRECT_API_URL = os.getenv("AI_DIRECT_API_URL", "")
+AI_DIRECT_API_KEY = os.getenv("AI_DIRECT_API_KEY")
 SAFE_TOKENS = (
     "Text",
     "Paragraph",

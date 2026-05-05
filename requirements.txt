@@ -1,0 +1,8 @@
+manim==0.19.2
+numpy
+requests
+TTS
+faster-whisper
+python-pptx
+pydub
+torch
