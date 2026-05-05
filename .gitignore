@@ -23,6 +23,7 @@ logs/
 *.mp4
 *.wav
 *.srt
+data/regression_samples.json
 
 # IDE / OS
 .vscode/
