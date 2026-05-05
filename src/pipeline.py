@@ -35,6 +35,7 @@ class PipelineConfig:
     dify_user_id: str = "pipeline-runner"
     tts_model: str = "tts_models/zh-CN/baker/tacotron2-DDC-GST"
     whisper_model: str = "base"
+    use_whisper: bool = False
     manim_quality: str = "l"  # l, m, h, k map to Manim presets
     manim_output_name: str = "manim_clip"
 
@@ -54,6 +55,7 @@ class PipelineConfig:
             dify_user_id=os.getenv("DIFY_USER_ID", "pipeline-runner"),
             tts_model=os.getenv("TTS_MODEL_ID", "tts_models/zh-CN/baker/tacotron2-DDC-GST"),
             whisper_model=os.getenv("WHISPER_MODEL_ID", "base"),
+            use_whisper=getattr(args, "use_whisper", False) or os.getenv("USE_WHISPER", "").lower() in ("1", "true", "yes"),
             manim_quality=os.getenv("MANIM_QUALITY", "l"),
             manim_output_name=os.getenv("MANIM_OUTPUT_NAME", "manim_clip"),
         )
@@ -413,7 +415,8 @@ class ManimRenderer:
             self.config.manim_output_name,
         ]
         logging.info("Running Manim: %s", " ".join(cmd))
-        subprocess.run(cmd, check=True, cwd=self.paths.workspace)
+        utf8_env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+        subprocess.run(cmd, check=True, cwd=self.paths.workspace, env=utf8_env)
         rendered = self._locate_rendered_clip(scene_file)
         shutil.copy2(rendered, self.paths.raw_video)
         return self.paths.raw_video
@@ -458,16 +461,42 @@ class SpeechSynthesizer:
 
 
 class SubtitleGenerator:
+    # 中文断句符号
+    _SPLIT_RE = re.compile(r"(?<=[。！？…\.\!\?])\s*")
+
     def __init__(self, model_id: str) -> None:
         self.model_id = model_id
         self._model = None
 
     def generate(self, audio_path: Path, output_path: Path) -> Path:
+        """Whisper 语音识别生成字幕（可选，精确但慢）。"""
         self._ensure_model()
         segments, _ = self._model.transcribe(str(audio_path))
         with output_path.open("w", encoding="utf-8") as handle:
             for idx, segment in enumerate(segments, start=1):
                 handle.write(f"{idx}\n{self._format_time(segment.start)} --> {self._format_time(segment.end)}\n{segment.text}\n\n")
+        return output_path
+
+    def generate_from_text(self, text: str, audio_path: Path, output_path: Path) -> Path:
+        """直接从旁白文字生成字幕，按句子均分音频时长，无需 Whisper。"""
+        try:
+            from pydub import AudioSegment
+            duration_sec = len(AudioSegment.from_file(str(audio_path))) / 1000.0
+        except Exception:
+            duration_sec = max(len(text) * 0.3, 3.0)  # 粗估：每字 0.3 秒
+
+        sentences = [s.strip() for s in self._SPLIT_RE.split(text) if s.strip()]
+        if not sentences:
+            sentences = [text.strip()] if text.strip() else [""]
+
+        per_char = duration_sec / max(sum(len(s) for s in sentences), 1)
+        cursor = 0.0
+        with output_path.open("w", encoding="utf-8") as handle:
+            for idx, sentence in enumerate(sentences, start=1):
+                seg_dur = max(len(sentence) * per_char, 0.5)
+                end = min(cursor + seg_dur, duration_sec)
+                handle.write(f"{idx}\n{self._format_time(cursor)} --> {self._format_time(end)}\n{sentence}\n\n")
+                cursor = end
         return output_path
 
     def _ensure_model(self) -> None:
@@ -515,7 +544,8 @@ class MediaAssembler:
         cmd += ["-filter_complex", ";".join(filter_segments)]
         cmd += ["-map", "[vout]", "-map", audio_target, "-c:a", "aac", "-shortest", str(self.output_path)]
         logging.info("Running FFmpeg: %s", " ".join(cmd))
-        subprocess.run(cmd, check=True)
+        utf8_env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+        subprocess.run(cmd, check=True, env=utf8_env)
         return self.output_path
 
     @staticmethod
@@ -568,7 +598,13 @@ class VideoPipeline:
             scene_file = self.scene_renderer.write(script)
             video_path = self.manim_renderer.render(scene_file)
             audio_path = self.synthesizer.synthesize(script.get("narration", ""), self.paths.narration_wav)
-            subtitle_path = self.subtitle_generator.generate(audio_path, self.paths.subtitles)
+            narration_text = script.get("narration", "")
+            if self.config.use_whisper:
+                logging.info("Subtitle mode: Whisper (speech recognition)")
+                subtitle_path = self.subtitle_generator.generate(audio_path, self.paths.subtitles)
+            else:
+                logging.info("Subtitle mode: text-based (fast)")
+                subtitle_path = self.subtitle_generator.generate_from_text(narration_text, audio_path, self.paths.subtitles)
             final_video = self.assembler.assemble(
                 video_path=video_path,
                 narration_path=audio_path,
@@ -618,6 +654,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--data", help="Path to structured input (JSON)")
     parser.add_argument("--music", help="Optional background music track")
     parser.add_argument("--use-regression", action="store_true", help="Enable regression-based parameter tuning")
+    parser.add_argument("--use-whisper", action="store_true", help="Use Whisper speech recognition for subtitles (slower but more accurate)")
     return parser.parse_args()
 
 

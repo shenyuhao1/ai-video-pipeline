@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+import sys
 import shutil
 import threading
 import tkinter as tk
@@ -39,6 +40,7 @@ class PipelineGUI:
         self.workflow_var = tk.StringVar(value=os.getenv("DIFY_WORKFLOW_ID", ""))
         self.input_field_var = tk.StringVar(value=os.getenv("DIFY_INPUT_FIELD", "prompt"))
         self.use_regression_var = tk.BooleanVar(value=False)
+        self.use_whisper_var = tk.BooleanVar(value=False)
 
         self._build_form()
         self._install_logging_bridge()
@@ -77,7 +79,10 @@ class PipelineGUI:
         ttk.Entry(main, textvariable=self.input_field_var).grid(row=7, column=1, columnspan=3, sticky=tk.EW, pady=4)
 
         ttk.Checkbutton(main, text="启用线性回归优化", variable=self.use_regression_var).grid(
-            row=8, column=0, columnspan=4, sticky=tk.W, pady=(4, 0)
+            row=8, column=0, columnspan=2, sticky=tk.W, pady=(4, 0)
+        )
+        ttk.Checkbutton(main, text="启用 Whisper 字幕识别（慢但更准）", variable=self.use_whisper_var).grid(
+            row=8, column=2, columnspan=2, sticky=tk.W, pady=(4, 0)
         )
 
         buttons = ttk.Frame(main)
@@ -152,6 +157,7 @@ class PipelineGUI:
                 config.dify_workflow_id = workflow_id
             if input_field:
                 config.dify_input_field = input_field
+            config.use_whisper = self.use_whisper_var.get()
             if not config.dify_api_key or not config.dify_workflow_id:
                 raise PipelineError("缺少 Dify API Key 或 Workflow ID，无法调用工作流。")
             pipeline = VideoPipeline(config)
@@ -159,6 +165,7 @@ class PipelineGUI:
                 self._append_log("线性回归优化：已启用。")
             else:
                 self._append_log("线性回归优化：未启用。")
+            self._append_log(f"字幕模式：{'Whisper 语音识别' if self.use_whisper_var.get() else '文字直接生成（快）'}。")
             result = pipeline.run(data_override=payload, use_regression=self.use_regression_var.get())
             self._append_log(f"完成：{result}")
             self._show_message("info", "成功", f"视频已生成：\n{result}")
@@ -299,4 +306,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if sys.stderr and hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    os.environ.setdefault("PYTHONUTF8", "1")
     main()
