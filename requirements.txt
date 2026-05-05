@@ -6,3 +6,4 @@ faster-whisper
 python-pptx
 pydub
 torch
+pytest
