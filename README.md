@@ -16,18 +16,28 @@
 
 ```text
 .
-├── pipeline.py                 # 主流水线：数据读取、AI 编排、渲染、语音、字幕、合成
-├── gui_app.py                  # Tkinter 图形界面
-├── ai_direct_pipeline.py       # 实验性：AI 直接生成 Manim 指令的流水线
-├── regression_utils.py         # 线性回归特征提取和耗时预测
-├── generate_narration.py       # 单独生成旁白音频的工具
-├── generate_project_ppt.py     # 生成项目展示 PPT 的工具
-├── data/                       # 示例数据和回归样本数据
-├── artifacts/                  # 运行时生成文件，默认不提交
-├── media/                      # Manim 渲染缓存，默认不提交
-├── requirements.txt            # Python 依赖
-├── .env.example                # 环境变量示例
-└── run_pipeline.ps1            # Windows PowerShell 启动脚本
+├── src/
+│   ├── pipeline.py                 # 主流水线：数据读取、AI 编排、渲染、语音、字幕、合成
+│   ├── gui_app.py                  # Tkinter 图形界面
+│   ├── ai_direct_pipeline.py       # 实验性：AI 直接生成 Manim 指令的流水线
+│   ├── regression_utils.py         # 线性回归特征提取和耗时预测
+│   ├── generate_narration.py       # 单独生成旁白音频的工具
+│   ├── generate_project_ppt.py     # 生成项目展示 PPT 的工具
+│   └── scene.py                    # Manim 基础场景模板
+├── scripts/
+│   └── run_pipeline.ps1            # Windows PowerShell 启动脚本
+├── tests/
+│   ├── test_regression_utils.py    # 回归模块单元测试
+│   └── test_pipeline_units.py      # 管道纯逻辑单元测试
+├── docs/
+│   ├── GUI_guide.md                # GUI 使用说明
+│   └── paper.txt                   # 大作业论文
+├── data/                           # 示例数据和回归样本数据
+├── artifacts/                      # 运行时生成文件（gitignored）
+├── media/                          # Manim 渲染缓存（gitignored）
+├── requirements.txt                # Python 依赖
+├── .env.example                    # 环境变量示例
+└── README.md
 ```
 
 ## 环境要求
@@ -75,7 +85,7 @@ DIFY_USER_ID=pipeline-runner
 ## 启动 GUI
 
 ```bash
-python gui_app.py
+python src/gui_app.py
 ```
 
 在界面中填写标题、内容提示词、旁白和 Dify 配置后，点击“运行流水线”。最终视频会生成到：
@@ -89,31 +99,31 @@ artifacts/final_video.mp4
 使用默认输入：
 
 ```bash
-python pipeline.py
+python src/pipeline.py
 ```
 
 使用 JSON 数据文件：
 
 ```bash
-python pipeline.py --data data/matrix_mul.json
+python src/pipeline.py --data data/matrix_mul.json
 ```
 
 启用线性回归优化：
 
 ```bash
-python pipeline.py --data data/matrix_mul.json --use-regression
+python src/pipeline.py --data data/matrix_mul.json --use-regression
 ```
 
 添加背景音乐：
 
 ```bash
-python pipeline.py --data data/matrix_mul.json --music path/to/music.mp3
+python src/pipeline.py --data data/matrix_mul.json --music path/to/music.mp3
 ```
 
 Windows PowerShell：
 
 ```powershell
-.\run_pipeline.ps1 --data data/matrix_mul.json --use-regression
+.\scripts\run_pipeline.ps1 --data data/matrix_mul.json --use-regression
 ```
 
 ## 输出文件说明

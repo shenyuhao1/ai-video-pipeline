@@ -5,4 +5,4 @@ if (-not $env:DIFY_API_KEY) {
     exit 1
 }
 
-& "${PSScriptRoot}\venv311\Scripts\python.exe" "${PSScriptRoot}\pipeline.py" $args
+& "${PSScriptRoot}\..\venv311\Scripts\python.exe" "${PSScriptRoot}\..\src\pipeline.py" $args

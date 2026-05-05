@@ -241,7 +241,7 @@ class PipelineGUI:
 
     def _show_regression_samples(self) -> None:
         try:
-            path = Path(__file__).resolve().parent / "data" / "regression_samples.json"
+            path = Path(__file__).resolve().parents[1] / "data" / "regression_samples.json"
             if not path.exists():
                 messagebox.showinfo("特征日志", "暂无样本数据。")
                 return

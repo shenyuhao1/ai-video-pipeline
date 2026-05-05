@@ -40,7 +40,7 @@ class PipelineConfig:
 
     @classmethod
     def from_env(cls, args: argparse.Namespace) -> "PipelineConfig":
-        workspace = Path(__file__).resolve().parent
+        workspace = Path(__file__).resolve().parents[1]
         data_source = cls._resolve_optional_path(args.data or os.getenv("DATA_SOURCE_PATH"))
         music_track = cls._resolve_optional_path(args.music or os.getenv("MUSIC_TRACK"))
         return cls(

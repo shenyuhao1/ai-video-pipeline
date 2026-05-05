@@ -40,7 +40,7 @@ def resolve_output(args: argparse.Namespace) -> Path:
     if args.output:
         target = Path(args.output).expanduser().resolve()
     else:
-        workspace = Path(__file__).resolve().parent
+        workspace = Path(__file__).resolve().parents[1]
         artifacts = workspace / "artifacts"
         artifacts.mkdir(parents=True, exist_ok=True)
         target = artifacts / "narration.wav"
